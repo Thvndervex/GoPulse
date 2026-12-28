@@ -183,19 +183,18 @@ final class GoProMonitor: NSObject, ObservableObject, CBCentralManagerDelegate, 
         log("La cámara se anuncia en reposo")
         guard previous == .verifying else { return }
         if let level = snapshot.level, level <= 5 {
-            Announcer.shared.alert(title: "La GoPro se apagó por batería", body: "Último nivel: \(level)%.")
+            Announcer.shared.alert(.depleted, title: "GoPro descargada", level: level)
         } else {
-            Announcer.shared.alert(title: "La GoPro se apagó", body: "Le quedaba \(snapshot.levelText) de batería.")
+            Announcer.shared.alert(.off, title: "GoPro apagada", level: snapshot.level)
         }
     }
 
     private func cameraIsGone() {
         setPhase(.lost)
         if let level = snapshot.level, level <= 5 {
-            Announcer.shared.alert(title: "La GoPro se descargó", body: "Último nivel: \(level)%.")
+            Announcer.shared.alert(.depleted, title: "GoPro descargada", level: level)
         } else {
-            Announcer.shared.alert(title: "La GoPro dejó de responder",
-                                   body: "Última batería: \(snapshot.levelText). Revisa si sigue encendida.")
+            Announcer.shared.alert(.lost, title: "GoPro sin señal", level: snapshot.level)
         }
     }
 
@@ -369,14 +368,10 @@ final class GoProMonitor: NSObject, ObservableObject, CBCentralManagerDelegate, 
             publish()
         }
 
-        if tracker.crossed(level: level, thresholds: settings.thresholds) != nil {
-            if level <= 1 {
-                Announcer.shared.alert(title: "GoPro al \(level)%", body: "Está a punto de apagarse.")
-            } else {
-                Announcer.shared.alert(title: "Batería de la GoPro", body: "Va en \(level)%.")
-            }
+        if let threshold = tracker.crossed(level: level, thresholds: settings.thresholds) {
+            Announcer.shared.alert(.level(threshold), title: "Batería de la GoPro: \(level)%", level: level)
         } else if firstReading, settings.announceConnection, settings.speak, !quietConnection {
-            Announcer.shared.say("GoPro conectada. Batería: \(level)%.")
+            Announcer.shared.say(AlertKind.connected.text(level: level))
         }
     }
 
@@ -386,8 +381,7 @@ final class GoProMonitor: NSObject, ObservableObject, CBCentralManagerDelegate, 
         guard isRunning else { return }
         log("Llegada a \(place.name)")
         guard ![Phase.cameraOff, .lost].contains(snapshot.phase) else { return }
-        let battery = snapshot.level.map { " Le queda \($0)%." } ?? ""
-        Announcer.shared.alert(title: "Llegaste a \(place.name)", body: "Apaga la GoPro.\(battery)")
+        Announcer.shared.alert(.arrived, title: "Llegaste a \(place.name)", level: snapshot.level, place: place.name)
     }
 
     // MARK: Publicar estado

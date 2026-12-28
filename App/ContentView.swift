@@ -28,6 +28,16 @@ struct ContentView: View {
                 .padding(20)
             }
             .navigationTitle("GoPulse")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 8) {
+                        Image("Logo").resizable().scaledToFit().frame(width: 30, height: 30)
+                        Text("GoPulse").font(.title3.bold())
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
         }
     }
 
@@ -86,6 +96,8 @@ struct ContentView: View {
             Divider()
             NavigationLink { AlertsView() } label: { row("Avisos y cámara", "bell.fill", "") }
             Divider()
+            NavigationLink { PhrasesView() } label: { row("Frases de los avisos", "text.bubble.fill", "") }
+            Divider()
             NavigationLink { EventsView() } label: { row("Registro", "list.bullet", "") }
         }
         .background(.white.opacity(0.08), in: .rect(cornerRadius: 16))
@@ -128,7 +140,7 @@ struct AlertsView: View {
                 Toggle("Decir el nivel al conectar", isOn: $settings.announceConnection)
                 Button("Permitir notificaciones") { Announcer.shared.requestPermission {} }
                 Button("Probar aviso") {
-                    Announcer.shared.alert(title: "Batería de la GoPro", body: "Va en 50%. Esto es una prueba.")
+                    Announcer.shared.alert(.level(50), title: "Prueba de aviso", level: 50)
                 }
             } header: { Text("Avisos") }
             Section {

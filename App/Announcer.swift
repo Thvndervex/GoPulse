@@ -18,14 +18,16 @@ final class Announcer: NSObject, AVSpeechSynthesizerDelegate, UNUserNotification
         }
     }
 
-    func alert(title: String, body: String) {
+    /// Muestra y dice la misma frase, la que hayas personalizado.
+    func alert(_ kind: AlertKind, title: String, level: Int?, place: String = "") {
+        let phrase = kind.text(level: level, place: place)
         let content = UNMutableNotificationContent()
         content.title = title
-        content.body = body
+        content.body = phrase
         content.sound = .default
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
-        if AppSettings.shared.speak { say("\(title). \(body)") }
+        if AppSettings.shared.speak { say(phrase) }
     }
 
     func say(_ text: String) {

@@ -28,6 +28,8 @@ final class AppSettings: ObservableObject {
             if cameraName != oldValue { peripheralID = nil }
         }
     }
+    /// Solo guarda las frases que cambiaste; el resto usa el texto original.
+    @Published var phrases: [String: String] { didSet { d.set(phrases, forKey: "phrases") } }
     @Published var places: [Place] {
         didSet { if let data = try? JSONEncoder().encode(places) { d.set(data, forKey: "places") } }
     }
@@ -42,6 +44,7 @@ final class AppSettings: ObservableObject {
         announceConnection = d.object(forKey: "announceConnection") as? Bool ?? true
         wakeOnStart = d.bool(forKey: "wakeOnStart")
         cameraName = d.string(forKey: "cameraName") ?? "GoPro 7879"
+        phrases = d.dictionary(forKey: "phrases") as? [String: String] ?? [:]
         places = d.data(forKey: "places").flatMap { try? JSONDecoder().decode([Place].self, from: $0) } ?? []
     }
 }

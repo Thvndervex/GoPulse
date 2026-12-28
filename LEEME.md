@@ -44,6 +44,10 @@ Con cuenta de desarrollador de pago dura hasta un año.
 En Atajos, la acción **Obtener batería de la GoPro** entrega el porcentaje como número.
 Si Siri confunde el nombre, crea un atajo con la acción y ponle la frase que quieras.
 
+## Frases
+
+En "Frases de los avisos" cambias cada texto. `{bateria}` dice el porcentaje y `{lugar}` el nombre del sitio.
+
 ## 5. CarPlay
 
 Ajustes > General > CarPlay > tu pantalla > Widgets > añade **Batería GoPro**.
