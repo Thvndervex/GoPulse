@@ -1,0 +1,71 @@
+name: GoPulse
+options:
+  bundleIdPrefix: com.gopulse
+  developmentLanguage: es
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  GoPulse:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.gopulse.bateria
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) GOPULSE_APP"
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: GoPulse
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: {}
+        INAlternativeAppNames:
+          - INAlternativeAppName: Go Pulse
+          - INAlternativeAppName: Go Puls
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIBackgroundModes: [bluetooth-central, location, audio]
+        NSSupportsLiveActivities: true
+        NSBluetoothAlwaysUsageDescription: GoPulse lee por Bluetooth la batería de tu GoPro mientras la vigilancia está iniciada.
+        NSLocationWhenInUseUsageDescription: GoPulse usa tu ubicación para recordarte apagar la GoPro al llegar a tus lugares.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Con "Siempre", GoPulse puede iniciarse desde Siri con la pantalla bloqueada y seguir leyendo la batería durante el viaje.
+    entitlements:
+      path: App/GoPulse.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.gopulse.bateria]
+    dependencies:
+      - target: GoPulseWidget
+  GoPulseWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.gopulse.bateria.widget
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: GoPulse
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widget/GoPulseWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.gopulse.bateria]
+schemes:
+  GoPulse:
+    build:
+      targets:
+        GoPulse: all
+    archive:
+      config: Release
