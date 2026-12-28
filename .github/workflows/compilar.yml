@@ -1,0 +1,37 @@
+name: Compilar GoPulse
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generar proyecto
+        run: |
+          which xcodegen || brew install xcodegen
+          xcodegen generate
+      - name: Compilar
+        run: |
+          set -o pipefail
+          xcodebuild -project GoPulse.xcodeproj -scheme GoPulse -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > compilacion.log 2>&1 \
+            || { grep -E "error:" compilacion.log | sort -u | tee -a "$GITHUB_STEP_SUMMARY"; tail -30 compilacion.log; exit 1; }
+      - name: Empaquetar IPA
+        run: |
+          APP=build/Build/Products/Release-iphoneos/GoPulse.app
+          codesign -f -s - --entitlements Widget/GoPulseWidget.entitlements "$APP/PlugIns/GoPulseWidget.appex"
+          codesign -f -s - --entitlements App/GoPulse.entitlements "$APP"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry GoPulse.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GoPulse-ipa
+          path: GoPulse.ipa
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: registro-de-errores
+          path: compilacion.log
