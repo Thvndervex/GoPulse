@@ -16,12 +16,18 @@ struct Place: Codable, Identifiable, Equatable {
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
     static let availableThresholds = [50, 30, 20, 10, 5, 1]
+    /// Minutos de video restantes en la tarjeta.
+    static let memoryThresholds = [120, 60, 30]
     private let d = UserDefaults.standard
 
     @Published var thresholds: [Int] { didSet { d.set(thresholds, forKey: "thresholds") } }
     @Published var speak: Bool { didSet { d.set(speak, forKey: "speak") } }
     @Published var announceConnection: Bool { didSet { d.set(announceConnection, forKey: "announceConnection") } }
     @Published var wakeOnStart: Bool { didSet { d.set(wakeOnStart, forKey: "wakeOnStart") } }
+    /// Espera 30 minutos en vez de 10 cuando la cámara se apaga o se descarga.
+    @Published var travelMode: Bool { didSet { d.set(travelMode, forKey: "travelMode") } }
+    /// Avisar también cuando la grabación se detiene sin calor ni problema de memoria (por ejemplo, con el botón).
+    @Published var announceAnyStop: Bool { didSet { d.set(announceAnyStop, forKey: "announceAnyStop") } }
     @Published var cameraName: String {
         didSet {
             d.set(cameraName, forKey: "cameraName")
@@ -43,6 +49,8 @@ final class AppSettings: ObservableObject {
         speak = d.object(forKey: "speak") as? Bool ?? true
         announceConnection = d.object(forKey: "announceConnection") as? Bool ?? true
         wakeOnStart = d.bool(forKey: "wakeOnStart")
+        travelMode = d.bool(forKey: "travelMode")
+        announceAnyStop = d.bool(forKey: "announceAnyStop")
         cameraName = d.string(forKey: "cameraName") ?? "GoPro 7879"
         phrases = d.dictionary(forKey: "phrases") as? [String: String] ?? [:]
         places = d.data(forKey: "places").flatMap { try? JSONDecoder().decode([Place].self, from: $0) } ?? []

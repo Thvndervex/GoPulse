@@ -19,8 +19,8 @@ final class Announcer: NSObject, AVSpeechSynthesizerDelegate, UNUserNotification
     }
 
     /// Muestra y dice la misma frase, la que hayas personalizado.
-    func alert(_ kind: AlertKind, title: String, level: Int?, place: String = "") {
-        let phrase = kind.text(level: level, place: place)
+    func alert(_ kind: AlertKind, title: String, level: Int?, place: String = "", memoryMinutes: Int? = nil) {
+        let phrase = kind.text(level: level, place: place, memoryMinutes: memoryMinutes)
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = phrase

@@ -14,6 +14,8 @@ final class GoProMonitor: NSObject, ObservableObject, CBCentralManagerDelegate, 
     private let verificationDelay: TimeInterval = 20
     private let verificationAttempts = 3
     private let idleLimit: TimeInterval = 60 * 60
+    /// Espera por si cambias la batería, después de que la cámara se apagó o se descargó.
+    private var waitLimit: TimeInterval { settings.travelMode ? 30 * 60 : 10 * 60 }
 
     @Published private(set) var snapshot = CameraSnapshot()
     @Published private(set) var hint: String?
@@ -39,6 +41,14 @@ final class GoProMonitor: NSObject, ObservableObject, CBCentralManagerDelegate, 
     private var lastContact = Date()
     private var lastWidgetReload = Date.distantPast
 
+    private var memoryTracker = ThresholdTracker()
+    private var recording: Bool?
+    private var pendingStop = false
+    private var storage: Int?
+    private var remainingSeconds: Int?
+    private var lastOverheat = Date.distantPast
+    private var overheating = false
+
     private override init() {
         super.init()
         // Proceso nuevo = no hay vigilancia en curso. Conserva solo la última lectura.
@@ -55,6 +65,13 @@ final class GoProMonitor: NSObject, ObservableObject, CBCentralManagerDelegate, 
         guard !isRunning else { return }
         log("Vigilancia iniciada")
         tracker.reset()
+        memoryTracker.reset()
+        recording = nil
+        pendingStop = false
+        storage = nil
+        remainingSeconds = nil
+        overheating = false
+        lastOverheat = .distantPast
         hasConnected = false
         lastContact = Date()
         hint = nil
@@ -77,6 +94,7 @@ final class GoProMonitor: NSObject, ObservableObject, CBCentralManagerDelegate, 
     func stop() {
         guard isRunning else { return }
         log("Vigilancia finalizada")
+        pendingStop = false
         step += 1
         timer?.invalidate()
         timer = nil
@@ -90,13 +108,17 @@ final class GoProMonitor: NSObject, ObservableObject, CBCentralManagerDelegate, 
     }
 
     private func tick() {
-        if Date().timeIntervalSince(lastContact) > idleLimit {
-            log("Una hora sin contacto con la cámara")
+        let waitingAfterUse = hasConnected && snapshot.phase != .bluetoothOff
+        let limit = waitingAfterUse ? waitLimit : idleLimit
+        if Date().timeIntervalSince(lastContact) > limit {
+            log("\(Int(limit / 60)) minutos sin contacto con la cámara")
             stop()
             return
         }
         switch snapshot.phase {
-        case .connected: requestBattery()
+        case .connected:
+            requestBattery()
+            requestRecording()
         case .searching, .cameraOff, .lost: listen()
         default: break
         }
@@ -180,6 +202,7 @@ final class GoProMonitor: NSObject, ObservableObject, CBCentralManagerDelegate, 
         let previous = snapshot.phase
         guard previous != .cameraOff else { return }
         setPhase(.cameraOff)
+        recording = nil
         log("La cámara se anuncia en reposo")
         guard previous == .verifying else { return }
         if let level = snapshot.level, level <= 5 {
@@ -191,6 +214,7 @@ final class GoProMonitor: NSObject, ObservableObject, CBCentralManagerDelegate, 
 
     private func cameraIsGone() {
         setPhase(.lost)
+        recording = nil
         if let level = snapshot.level, level <= 5 {
             Announcer.shared.alert(.depleted, title: "GoPro descargada", level: level)
         } else {
@@ -237,6 +261,8 @@ final class GoProMonitor: NSObject, ObservableObject, CBCentralManagerDelegate, 
 
     /// Cancela también conexiones pendientes, para que la cámara no se encienda sola más tarde.
     private func dropConnection() {
+        // Si se apagó justo después de dejar de grabar, no se pierde el aviso.
+        if pendingStop { evaluateStop() }
         if let peripheral, central?.state == .poweredOn { central?.cancelPeripheralConnection(peripheral) }
         peripheral = nil
         queryCharacteristic = nil
@@ -329,6 +355,8 @@ final class GoProMonitor: NSObject, ObservableObject, CBCentralManagerDelegate, 
         if let queryCharacteristic {
             // La cámara avisa además cada cambio, aunque iOS retrase el temporizador.
             p.writeValue(GoPro.subscribeBattery, for: queryCharacteristic, type: .withResponse)
+            requestRecording()
+            p.writeValue(GoPro.subscribeRecording, for: queryCharacteristic, type: .withResponse)
         }
     }
 
@@ -346,8 +374,9 @@ final class GoProMonitor: NSObject, ObservableObject, CBCentralManagerDelegate, 
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard p === peripheral, characteristic.uuid == GoPro.queryResponse, let data = characteristic.value,
-              let message = assembler.add(data), let level = GoPro.batteryLevel(in: message) else { return }
-        received(level, from: p)
+              let message = assembler.add(data) else { return }
+        if let level = GoPro.batteryLevel(in: message) { received(level, from: p) }
+        receivedRecording(GoPro.statuses(in: message))
     }
 
     private func received(_ level: Int, from p: CBPeripheral) {
@@ -373,6 +402,78 @@ final class GoProMonitor: NSObject, ObservableObject, CBCentralManagerDelegate, 
         } else if firstReading, settings.announceConnection, settings.speak, !quietConnection {
             Announcer.shared.say(AlertKind.connected.text(level: level))
         }
+    }
+
+    // MARK: Grabación, calor y memoria
+
+    private func requestRecording() {
+        guard let peripheral, let queryCharacteristic else { return }
+        peripheral.writeValue(GoPro.readRecording, for: queryCharacteristic, type: .withResponse)
+    }
+
+    private func receivedRecording(_ values: [UInt8: Int]) {
+        guard isRunning else { return }
+        if let value = values[GoPro.overheatingID] {
+            let hot = value != 0
+            if hot != overheating { log(hot ? "La cámara reporta calor" : "La cámara ya no reporta calor") }
+            overheating = hot
+            if hot { lastOverheat = Date() }
+        }
+        if let value = values[GoPro.storageID] {
+            if value != storage { log("Estado de la tarjeta: \(value)") }
+            storage = value
+        }
+        if let seconds = values[GoPro.remainingVideoID] {
+            if remainingSeconds == nil { log("Memoria: \(seconds / 60) min de video") }
+            remainingSeconds = seconds
+            checkMemory(seconds)
+        }
+        if let value = values[GoPro.recordingID] {
+            let now = value != 0
+            if recording == true, !now {
+                log("La grabación se detuvo")
+                pendingStop = true
+                // El motivo puede llegar un instante después: vuelve a preguntar y decide en 4 segundos.
+                requestRecording()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                    guard let self, self.pendingStop, self.isRunning else { return }
+                    self.evaluateStop()
+                }
+            } else if now {
+                pendingStop = false
+                if recording != true { log("Grabando") }
+            }
+            recording = now
+        }
+    }
+
+    private func checkMemory(_ seconds: Int) {
+        guard seconds > 0, storage == nil || storage == 0 else { return }
+        let minutes = (seconds + 59) / 60
+        guard let threshold = memoryTracker.crossed(level: minutes, thresholds: AppSettings.memoryThresholds,
+                                                    rearm: 20) else { return }
+        log("Aviso de memoria: \(minutes) min")
+        Announcer.shared.alert(.memory(threshold), title: "Memoria de la GoPro", level: snapshot.level,
+                               memoryMinutes: minutes)
+    }
+
+    private func evaluateStop() {
+        pendingStop = false
+        let full = storage == 1 || (remainingSeconds ?? .max) <= 10
+        let hot = overheating || Date().timeIntervalSince(lastOverheat) < 60
+        let cardError = storage == 2 || storage == 3
+        let kind: AlertKind
+        if full {
+            kind = .stoppedMemory
+        } else if hot {
+            kind = .stoppedHeat
+        } else if cardError || settings.announceAnyStop {
+            kind = .stopped
+        } else {
+            log("Sin calor ni problema de memoria: no se avisa")
+            return
+        }
+        Announcer.shared.alert(kind, title: "La GoPro dejó de grabar", level: snapshot.level)
     }
 
     // MARK: Lugares

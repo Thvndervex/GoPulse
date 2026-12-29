@@ -12,6 +12,14 @@ enum GoPro {
     static let readBattery = Data([0x02, 0x13, batteryStatusID])
     static let subscribeBattery = Data([0x02, 0x53, batteryStatusID])
 
+    // Grabación, calor y memoria van en consultas aparte: si fallaran, la batería sigue igual.
+    static let overheatingID: UInt8 = 6
+    static let recordingID: UInt8 = 10
+    static let storageID: UInt8 = 33
+    static let remainingVideoID: UInt8 = 35
+    static let readRecording = Data([0x05, 0x13, overheatingID, recordingID, storageID, remainingVideoID])
+    static let subscribeRecording = Data([0x04, 0x53, overheatingID, recordingID, storageID])
+
     /// Avisa a la cámara que el emparejamiento terminó, para que salga de esa pantalla.
     static let pairingFinished: Data = {
         let name = Array("GoPulse".utf8)
@@ -32,6 +40,22 @@ enum GoPro {
         guard let services = advertisement[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data],
               let data = services[service], data.count >= 4 else { return nil }
         return String(bytes: data.suffix(4), encoding: .ascii)
+    }
+
+    /// Todos los valores numéricos de una respuesta, por identificador.
+    static func statuses(in payload: [UInt8]) -> [UInt8: Int] {
+        guard payload.count >= 2, [0x13, 0x53, 0x93].contains(payload[0]), payload[1] == 0 else { return [:] }
+        var result: [UInt8: Int] = [:]
+        var i = 2
+        while i + 1 < payload.count {
+            let id = payload[i], length = Int(payload[i + 1])
+            guard i + 2 + length <= payload.count else { break }
+            if (1...4).contains(length) {
+                result[id] = payload[(i + 2)..<(i + 2 + length)].reduce(0) { ($0 << 8) | Int($1) }
+            }
+            i += 2 + length
+        }
+        return result
     }
 
     /// Respuesta: [consulta, estado, (id, longitud, valor)...]
@@ -93,8 +117,8 @@ struct ThresholdTracker {
 
     mutating func reset() { fired = [] }
 
-    mutating func crossed(level: Int, thresholds: [Int]) -> Int? {
-        for t in thresholds where level >= t + 5 { fired.remove(t) }
+    mutating func crossed(level: Int, thresholds: [Int], rearm: Int = 5) -> Int? {
+        for t in thresholds where level >= t + rearm { fired.remove(t) }
         let new = thresholds.filter { level <= $0 && !fired.contains($0) }
         fired.formUnion(new)
         return new.min()

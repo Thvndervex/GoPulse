@@ -44,6 +44,12 @@ Con cuenta de desarrollador de pago dura hasta un año.
 En Atajos, la acción **Obtener batería de la GoPro** entrega el porcentaje como número.
 Si Siri confunde el nombre, crea un atajo con la acción y ponle la frase que quieras.
 
+## Memoria, grabación y modo viaje
+
+- Avisa cuando quedan dos horas, una hora y media hora de video en la tarjeta, según la calidad configurada.
+- Avisa si deja de grabar por calor o por la memoria. En "Avisos y cámara" puedes activarlo para cualquier parada.
+- Si la cámara se apaga, la espera 10 minutos; con **Modo viaje**, 30. Luego finaliza sola.
+
 ## Frases
 
 En "Frases de los avisos" cambias cada texto. `{bateria}` dice el porcentaje y `{lugar}` el nombre del sitio.

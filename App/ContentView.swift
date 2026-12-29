@@ -18,6 +18,7 @@ struct ContentView: View {
                 VStack(spacing: 24) {
                     gauge
                     startButton
+                    travelMode
                     if let hint = monitor.hint {
                         Label(hint, systemImage: "info.circle.fill")
                             .font(.callout).foregroundStyle(.orange)
@@ -73,6 +74,20 @@ struct ContentView: View {
         }
         .buttonStyle(.borderedProminent)
         .tint(monitor.isRunning ? .red : .blue)
+    }
+
+    private var travelMode: some View {
+        Toggle(isOn: $settings.travelMode) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Modo viaje").font(.headline)
+                Text(settings.travelMode
+                     ? "Si la cámara se apaga, la espera 30 minutos."
+                     : "Si la cámara se apaga, la espera 10 minutos.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .padding()
+        .background(.white.opacity(0.08), in: .rect(cornerRadius: 16))
     }
 
     private var permission: some View {
@@ -143,6 +158,11 @@ struct AlertsView: View {
                     Announcer.shared.alert(.level(50), title: "Prueba de aviso", level: 50)
                 }
             } header: { Text("Avisos") }
+            Section {
+                Toggle("Avisar siempre que deje de grabar", isOn: $settings.announceAnyStop)
+            } header: { Text("Grabación") } footer: {
+                Text("Apagado: avisa solo si se detiene por calor o por la memoria. Encendido: avisa también cuando la detienes tú.")
+            }
             Section {
                 TextField("Nombre Bluetooth", text: $settings.cameraName).autocorrectionDisabled()
                 Toggle("Encender la cámara al iniciar", isOn: $settings.wakeOnStart)
